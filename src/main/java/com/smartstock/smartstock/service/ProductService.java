@@ -135,6 +135,7 @@ public class ProductService {
     public ProductResponse createProduct(
             ProductRequest request, String createdByEmail) {
         String normalizedSku = request.getSku().trim().toUpperCase();
+        validateVariant(request);
         if (productRepository.existsBySkuIgnoreCase(normalizedSku)) {
             throw new BusinessException(
                     "Product with SKU " + normalizedSku + " already exists");
@@ -144,6 +145,8 @@ public class ProductService {
                 .sku(normalizedSku)
                 .category(request.getCategory().trim())
                 .unit(request.getUnit().trim())
+                .variantName(normalizeOptional(request.getVariantName()))
+                .variantValue(normalizeOptional(request.getVariantValue()))
                 .price(request.getPrice())
                 .storageCapacityFactor(request.getStorageCapacityFactor())
                 .build());
@@ -164,6 +167,7 @@ public class ProductService {
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Product", "id", id));
 
+        validateVariant(request);
         // Check SKU uniqueness only if SKU changed
         String normalizedSku = request.getSku().trim().toUpperCase();
         if (!product.getSku().equals(normalizedSku)
@@ -180,6 +184,8 @@ public class ProductService {
         product.setSku(normalizedSku);
         product.setCategory(request.getCategory().trim());
         product.setUnit(request.getUnit().trim());
+        product.setVariantName(normalizeOptional(request.getVariantName()));
+        product.setVariantValue(normalizeOptional(request.getVariantValue()));
         product.setPrice(request.getPrice());
         product.setStorageCapacityFactor(request.getStorageCapacityFactor());
 
@@ -187,6 +193,21 @@ public class ProductService {
         affectedWarehouses.forEach(
                 notificationService::onWarehouseInventoryChanged);
         return toResponse(saved);
+    }
+
+    private void validateVariant(ProductRequest request) {
+        String name = normalizeOptional(request.getVariantName());
+        String value = normalizeOptional(request.getVariantValue());
+        if ((name == null) != (value == null)) {
+            throw new BusinessException(
+                    "Variant name and variant value must be provided together.");
+        }
+    }
+
+    private String normalizeOptional(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private List<Warehouse> validateStorageFactorChange(
@@ -380,6 +401,8 @@ public class ProductService {
                 .sku(product.getSku())
                 .category(product.getCategory())
                 .unit(product.getUnit())
+                .variantName(product.getVariantName())
+                .variantValue(product.getVariantValue())
                 .price(product.getPrice())
                 .storageCapacityFactor(product.getStorageCapacityFactor())
                 .createdAt(product.getCreatedAt())

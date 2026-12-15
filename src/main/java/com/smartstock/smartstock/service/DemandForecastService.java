@@ -89,6 +89,12 @@ public class DemandForecastService {
     }
 
     private DemandForecastResponse toResponse(DemandForecast forecast) {
+        List<ForecastDataPoint> historicalDemand = readJson(
+                forecast.getHistoricalDemandJson(), new TypeReference<>() {
+                });
+        String modelName = forecast.getModelName();
+        boolean statistical = modelName != null
+                && modelName.startsWith("Weighted moving average");
         return new DemandForecastResponse(
                 forecast.getId(),
                 new DemandForecastResponse.ProductSummary(
@@ -114,13 +120,18 @@ public class DemandForecastService {
                 forecast.getSuggestedReorderQuantity(),
                 forecast.getStatus(),
                 forecast.getStatusMessage(),
-                forecast.getModelName(),
-                readJson(forecast.getHistoricalDemandJson(),
-                        new TypeReference<>() {
-                        }),
+                modelName,
+                historicalDemand,
                 readJson(forecast.getDailyPredictionsJson(),
                         new TypeReference<>() {
                         }),
+                historicalDemand.size(),
+                modelName == null
+                        ? null : statistical ? "Weighted moving average"
+                        : "Groq AI",
+                forecast.getStatus()
+                        == DemandForecast.ForecastStatus.SUCCESS
+                        && (statistical || historicalDemand.size() < 30),
                 forecast.getAccuracyMae(),
                 forecast.getAccuracyWape(),
                 forecast.getAccuracyDays(),

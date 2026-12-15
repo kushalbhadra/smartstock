@@ -1,0 +1,3 @@
+ALTER TABLE products
+    ADD COLUMN IF NOT EXISTS variant_name VARCHAR(100),
+    ADD COLUMN IF NOT EXISTS variant_value VARCHAR(100);

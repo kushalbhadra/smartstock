@@ -4,9 +4,9 @@ spring:
 
   datasource:
     driver-class-name: org.postgresql.Driver
-    url: ${SUPABASE_DB_URL}
-    username: ${SUPABASE_USERNAME}
-    password: ${SUPABASE_PASSWORD}
+    url: ${DATASOURCE_URL}
+    username: ${DATASOURCE_USERNAME}
+    password: ${DATASOURCE_PASSWORD}
 
 
     hikari:
@@ -16,6 +16,8 @@ spring:
       idle-timeout: 600000
       max-lifetime: 1500000
       pool-name: SmartStockHikariPool
+      data-source-properties:
+        sslmode: require
 
   jpa:
     hibernate:
@@ -23,7 +25,8 @@ spring:
 #    show-sql: true
     open-in-view: false
 #    properties:
-##      hibernate:
+#      hibernate:
+#        dialect: org.hibernate.dialect.PostgreSQLDialect
 ##        format_sql: true
 
 
@@ -34,8 +37,9 @@ spring:
       initialize-schema: never
 
   devtools:
-    restart:
-      enabled: true
+#    restart:
+#      enabled: true
+     add-properties: false
 
   jackson:
     default-property-inclusion: non_null
@@ -53,7 +57,7 @@ server:
 
 app:
   cors:
-    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000,https://smartstock.vercel.app}
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:}
   bootstrap-admin:
     name: ${SMARTSTOCK_BOOTSTRAP_ADMIN_NAME:}
     email: ${SMARTSTOCK_BOOTSTRAP_ADMIN_EMAIL:}

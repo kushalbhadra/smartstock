@@ -23,6 +23,12 @@ public class ProductRequest {
     @NotBlank(message = "Unit is required")
     private String unit;
 
+    @Size(max = 100, message = "Variant name cannot exceed 100 characters")
+    private String variantName;
+
+    @Size(max = 100, message = "Variant value cannot exceed 100 characters")
+    private String variantValue;
+
     @NotNull(message = "Price is required")
     @DecimalMin(value = "0.0", inclusive = false,
             message = "Price must be greater than 0")

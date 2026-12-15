@@ -113,6 +113,25 @@ class SmartstockApplicationTests {
 	}
 
 	@Test
+	@WithMockUser(username = "forecast-viewer@example.invalid",
+			roles = "VIEWER")
+	void viewerCanReadForecastsButCannotStartForecastGeneration()
+			throws Exception {
+		userRepository.saveAndFlush(User.builder()
+				.name("Forecast Viewer")
+				.email("forecast-viewer@example.invalid")
+				.password(passwordEncoder.encode("test-password"))
+				.role(User.Role.VIEWER)
+				.build());
+
+		mockMvc.perform(get("/api/forecasts/current"))
+				.andExpect(status().isOk())
+				.andExpect(content().json("[]"));
+		mockMvc.perform(post("/api/forecasts/run"))
+				.andExpect(status().isForbidden());
+	}
+
+	@Test
 	void publicRegistrationAlwaysCreatesViewerAccountsAndRejectsDuplicates()
 			throws Exception {
 		for (String requestedRole : new String[] {"ADMIN", "WAREHOUSE_MGR"}) {

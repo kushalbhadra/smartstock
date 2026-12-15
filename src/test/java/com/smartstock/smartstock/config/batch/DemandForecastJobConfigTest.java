@@ -15,6 +15,7 @@ import com.smartstock.smartstock.service.ForecastGenerationException;
 import com.smartstock.smartstock.service.ForecastHistoryService;
 import com.smartstock.smartstock.service.GroqAiService;
 import com.smartstock.smartstock.service.NotificationService;
+import com.smartstock.smartstock.service.StatisticalForecastService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,6 +49,7 @@ class DemandForecastJobConfigTest {
     private DemandForecastRepository forecastRepository;
     @Mock
     private GroqAiService groqAiService;
+    private StatisticalForecastService statisticalForecastService;
     @Mock
     private ForecastHistoryService historyService;
     @Mock
@@ -59,11 +61,13 @@ class DemandForecastJobConfigTest {
 
     @BeforeEach
     void setUp() {
+        statisticalForecastService = new StatisticalForecastService();
         DemandForecastJobConfig config = new DemandForecastJobConfig(
                 stockRepository,
                 movementRepository,
                 forecastRepository,
                 groqAiService,
+                statisticalForecastService,
                 historyService,
                 accuracyService,
                 notificationService,
@@ -72,8 +76,7 @@ class DemandForecastJobConfigTest {
     }
 
     @Test
-    void persistsFailedStatusWithoutFakeZeroPredictions() throws Exception {
-        when(groqAiService.getModelName()).thenReturn("test-model");
+    void usesStatisticalFallbackWhenGroqIsUnavailable() throws Exception {
         when(groqAiService.forecastDemand(
                 eq(1L), eq("Widget"), eq("General"), eq(8),
                 any(), any()))
@@ -83,28 +86,41 @@ class DemandForecastJobConfigTest {
         DemandForecast forecast = processor.process(data(
                 ForecastHistoryService.MINIMUM_HISTORY_DAYS));
 
-        assertEquals(DemandForecast.ForecastStatus.FAILED,
+        assertEquals(DemandForecast.ForecastStatus.SUCCESS,
                 forecast.getStatus());
-        assertNull(forecast.getForecastNextDay());
-        assertNull(forecast.getForecastNextWeek());
-        assertNull(forecast.getForecastNextMonth());
-        assertNull(forecast.getConfidenceScore());
-        assertNull(forecast.getSuggestedReorderQuantity());
-        assertNull(forecast.getDailyPredictionsJson());
-        assertEquals("Groq service could not be reached.",
-                forecast.getStatusMessage());
+        assertEquals("Weighted moving average (last 14 days)",
+                forecast.getModelName());
+        org.junit.jupiter.api.Assertions.assertNotNull(
+                forecast.getDailyPredictionsJson());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                forecast.getStatusMessage().contains("Groq was unavailable"));
     }
 
     @Test
-    void persistsInsufficientHistoryWithoutCallingGroq() throws Exception {
-        when(groqAiService.getModelName()).thenReturn("test-model");
+    void usesPreliminaryEstimateForShortHistoryWithoutCallingGroq()
+            throws Exception {
         DemandForecast forecast = processor.process(data(12));
+
+        assertEquals(DemandForecast.ForecastStatus.SUCCESS,
+                forecast.getStatus());
+        assertEquals("Weighted moving average (last 12 days)",
+                forecast.getModelName());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                forecast.getForecastNextWeek() > 0);
+        verify(groqAiService, never()).forecastDemand(
+                any(), any(), any(), anyInt(), any(), any());
+    }
+
+    @Test
+    void returnsNoForecastWhenThereIsNoOutboundHistory() throws Exception {
+        DemandForecast forecast = processor.process(data(0));
 
         assertEquals(DemandForecast.ForecastStatus.INSUFFICIENT_DATA,
                 forecast.getStatus());
         assertNull(forecast.getForecastNextDay());
-        assertNull(forecast.getForecastNextWeek());
-        assertNull(forecast.getForecastNextMonth());
+        assertEquals("No positive outbound stock movements are available; "
+                        + "no reliable forecast can be generated.",
+                forecast.getStatusMessage());
         verify(groqAiService, never()).forecastDemand(
                 any(), any(), any(), anyInt(), any(), any());
     }
@@ -131,6 +147,7 @@ class DemandForecastJobConfigTest {
                         movementRepository,
                         forecastRepository,
                         groqAiService,
+                        statisticalForecastService,
                         historyService,
                         accuracyService,
                         notificationService,

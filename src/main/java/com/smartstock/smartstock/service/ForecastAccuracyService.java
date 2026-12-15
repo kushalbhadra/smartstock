@@ -130,7 +130,7 @@ public class ForecastAccuracyService {
         Map<AllocationKey, LocalDate> result = new HashMap<>();
         for (Object[] row :
                 movementRepository
-                        .getMovementCoverageStartByProductAndWarehouse()) {
+                        .getOutboundCoverageStartByProductAndWarehouse()) {
             result.put(new AllocationKey(
                             ((Number) row[0]).longValue(),
                             ((Number) row[1]).longValue()),

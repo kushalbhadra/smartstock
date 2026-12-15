@@ -56,7 +56,7 @@ class ForecastAccuracyServiceTest {
                 any(), any(), any()))
                 .thenReturn(demandRows(today, new int[]{3, 0, 2, 0, 4, 0, 1}));
         when(movementRepository
-                .getMovementCoverageStartByProductAndWarehouse())
+                .getOutboundCoverageStartByProductAndWarehouse())
                 .thenReturn(java.util.Collections.singletonList(new Object[]{
                         1L, 2L, today.minusDays(30).atStartOfDay()}));
 
@@ -81,7 +81,7 @@ class ForecastAccuracyServiceTest {
         when(movementRepository.getDailyDemandByProductAndWarehouse(
                 any(), any(), any())).thenReturn(List.of());
         when(movementRepository
-                .getMovementCoverageStartByProductAndWarehouse())
+                .getOutboundCoverageStartByProductAndWarehouse())
                 .thenReturn(java.util.Collections.singletonList(new Object[]{
                         1L, 2L, today.minusDays(30).atStartOfDay()}));
 

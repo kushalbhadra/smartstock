@@ -70,10 +70,12 @@ public interface StockMovementRepository extends
     @Query("""
             SELECT m.stock.product.id, m.stock.warehouse.id, MIN(m.createdAt)
             FROM StockMovement m
-            WHERE m.createdAt IS NOT NULL
+            WHERE m.movementType = com.smartstock.smartstock.entity.StockMovement.MovementType.OUTBOUND
+              AND m.quantity > 0
+              AND m.createdAt IS NOT NULL
             GROUP BY m.stock.product.id, m.stock.warehouse.id
             """)
-    List<Object[]> getMovementCoverageStartByProductAndWarehouse();
+    List<Object[]> getOutboundCoverageStartByProductAndWarehouse();
 
     @Query("""
             SELECT function('date_trunc', 'day', m.createdAt),

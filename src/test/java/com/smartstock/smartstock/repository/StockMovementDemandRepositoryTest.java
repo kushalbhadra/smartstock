@@ -83,6 +83,48 @@ class StockMovementDemandRepositoryTest {
         assertEquals(10, ((Number) rows.getFirst()[3]).intValue());
     }
 
+    @Test
+    void inboundAndTransferOnlyProductsHaveNoOutboundHistoryCoverage() {
+        Warehouse warehouse = warehouseRepository.saveAndFlush(
+                Warehouse.builder()
+                        .name("Demand warehouse")
+                        .location("North")
+                        .capacity(100)
+                        .build());
+        User user = userRepository.saveAndFlush(User.builder()
+                .name("Test Admin")
+                .email("forecast-filter@example.invalid")
+                .password("test-hash")
+                .role(User.Role.ADMIN)
+                .build());
+        Stock inboundStock = createStock(warehouse, "INBOUND-ONLY");
+        Stock transferStock = createStock(warehouse, "TRANSFER-ONLY");
+        saveMovement(inboundStock, user, StockMovement.MovementType.INBOUND, 5);
+        saveMovement(transferStock, user,
+                StockMovement.MovementType.TRANSFER_OUT, 5);
+        movementRepository.flush();
+
+        assertEquals(0, movementRepository
+                .getOutboundCoverageStartByProductAndWarehouse().size());
+    }
+
+    private Stock createStock(Warehouse warehouse, String sku) {
+        Product product = productRepository.saveAndFlush(Product.builder()
+                .name(sku)
+                .sku(sku)
+                .category("General")
+                .unit("piece")
+                .price(BigDecimal.ONE)
+                .build());
+        return stockRepository.saveAndFlush(Stock.builder()
+                .product(product)
+                .warehouse(warehouse)
+                .quantity(20)
+                .minQuantity(2)
+                .maxQuantity(50)
+                .build());
+    }
+
     private void saveMovement(
             Stock stock,
             User user,

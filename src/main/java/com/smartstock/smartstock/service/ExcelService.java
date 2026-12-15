@@ -39,7 +39,7 @@ public class ExcelService {
         CellStyle headerStyle = createHeaderStyle(workbook);
 
         String[] headers = {"ID", "Name", "SKU",
-                "Category", "Unit", "Price (₹)"};
+                "Category", "Unit", "Variant Name", "Variant Value", "Price (₹)"};
         for (int i = 0; i < headers.length; i++) {
             Cell cell = headerRow.createCell(i);
             cell.setCellValue(headers[i]);
@@ -56,6 +56,12 @@ public class ExcelService {
             row.createCell(3).setCellValue(p.getCategory());
             row.createCell(4).setCellValue(p.getUnit());
             row.createCell(5).setCellValue(
+                    p.getVariantName() == null ? "" : p.getVariantName()
+            );
+            row.createCell(6).setCellValue(
+                    p.getVariantValue() == null ? "" : p.getVariantValue()
+            );
+            row.createCell(7).setCellValue(
                     p.getPrice().doubleValue()
             );
         }
@@ -191,12 +197,20 @@ public class ExcelService {
                 String sku  = getCellString(row, 1);
                 String cat  = getCellString(row, 2);
                 String unit = getCellString(row, 3);
-                double price = row.getCell(4).getNumericCellValue();
+                String variantName = getCellString(row, 4);
+                String variantValue = getCellString(row, 5);
+                double price = row.getCell(6).getNumericCellValue();
 
                 // Validate required fields
                 if (name.isEmpty() || sku.isEmpty()) {
                     errors.append("Row ").append(i + 1)
                             .append(": Name and SKU required\n");
+                    failed++;
+                    continue;
+                }
+                if (variantName.isEmpty() != variantValue.isEmpty()) {
+                    errors.append("Row ").append(i + 1)
+                            .append(": Variant name and variant value must be provided together\n");
                     failed++;
                     continue;
                 }
@@ -215,6 +229,8 @@ public class ExcelService {
                         .sku(sku.toUpperCase())
                         .category(cat)
                         .unit(unit)
+                        .variantName(variantName.isEmpty() ? null : variantName)
+                        .variantValue(variantValue.isEmpty() ? null : variantValue)
                         .price(java.math.BigDecimal.valueOf(price))
                         .build();
 
@@ -243,7 +259,7 @@ public class ExcelService {
         CellStyle style = createHeaderStyle(workbook);
 
         String[] headers = {"Name", "SKU", "Category",
-                "Unit", "Price"};
+                "Unit", "Variant Name", "Variant Value", "Price"};
         for (int i = 0; i < headers.length; i++) {
             Cell cell = headerRow.createCell(i);
             cell.setCellValue(headers[i]);
@@ -257,7 +273,9 @@ public class ExcelService {
         example.createCell(1).setCellValue("ELEC001");
         example.createCell(2).setCellValue("Electronics");
         example.createCell(3).setCellValue("piece");
-        example.createCell(4).setCellValue(45000);
+        example.createCell(4).setCellValue("Size");
+        example.createCell(5).setCellValue("15 inch");
+        example.createCell(6).setCellValue(45000);
 
         return toByteArray(workbook);
     }

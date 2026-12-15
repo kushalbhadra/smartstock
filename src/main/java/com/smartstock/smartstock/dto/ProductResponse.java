@@ -16,6 +16,8 @@ public class ProductResponse {
     private String sku;
     private String category;
     private String unit;
+    private String variantName;
+    private String variantValue;
     private BigDecimal price;
     private BigDecimal storageCapacityFactor;
     private LocalDateTime createdAt;

@@ -35,6 +35,12 @@ public class Product {
     @Column(nullable = false, length = 50)
     private String unit;
 
+    @Column(name = "variant_name", length = 100)
+    private String variantName;
+
+    @Column(name = "variant_value", length = 100)
+    private String variantValue;
+
     // Price with 2 decimal places — BigDecimal for money, never use double
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal price;

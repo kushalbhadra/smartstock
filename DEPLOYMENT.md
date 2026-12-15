@@ -40,6 +40,10 @@ This project change does not connect to or alter Supabase. If the existing
 database has a `flyway_schema_history` table, leave it untouched; its presence
 does not cause the backend to run migrations.
 
+Product variant support requires the two nullable columns in
+`database/add_product_variants.sql`. Apply that SQL to the application
+database before starting the updated backend.
+
 The repository's regular tests use an isolated in-memory H2 database and may
 create/drop test tables there. Those test-only settings do not apply to
 Supabase or other application databases.

@@ -15,6 +15,7 @@ import com.smartstock.smartstock.service.ForecastHistoryService;
 import com.smartstock.smartstock.service.ForecastGenerationException;
 import com.smartstock.smartstock.service.GroqAiService;
 import com.smartstock.smartstock.service.NotificationService;
+import com.smartstock.smartstock.service.StatisticalForecastService;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.builder.JobBuilder;
 import org.springframework.batch.core.repository.JobRepository;
@@ -27,6 +28,8 @@ import org.springframework.batch.core.configuration.annotation.StepScope;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -39,10 +42,14 @@ import java.util.Map;
 
 @Configuration
 public class DemandForecastJobConfig {
+    private static final Logger LOGGER =
+            LoggerFactory.getLogger(DemandForecastJobConfig.class);
+
     private final StockRepository stockRepository;
     private final StockMovementRepository movementRepository;
     private final DemandForecastRepository forecastRepository;
     private final GroqAiService groqAiService;
+    private final StatisticalForecastService statisticalForecastService;
     private final ForecastHistoryService historyService;
     private final ForecastAccuracyService accuracyService;
     private final NotificationService notificationService;
@@ -53,6 +60,7 @@ public class DemandForecastJobConfig {
             StockMovementRepository movementRepository,
             DemandForecastRepository forecastRepository,
             GroqAiService groqAiService,
+            StatisticalForecastService statisticalForecastService,
             ForecastHistoryService historyService,
             ForecastAccuracyService accuracyService,
             NotificationService notificationService,
@@ -61,6 +69,7 @@ public class DemandForecastJobConfig {
         this.movementRepository = movementRepository;
         this.forecastRepository = forecastRepository;
         this.groqAiService = groqAiService;
+        this.statisticalForecastService = statisticalForecastService;
         this.historyService = historyService;
         this.accuracyService = accuracyService;
         this.notificationService = notificationService;
@@ -96,49 +105,72 @@ public class DemandForecastJobConfig {
             DemandForecast.DemandForecastBuilder builder = DemandForecast.builder()
                     .product(product)
                     .warehouse(warehouse)
-                    .historicalDemandJson(historyJson)
-                    .modelName(groqAiService.getModelName());
+                    .historicalDemandJson(historyJson);
 
-            if (data.historyCoverageDays()
-                    < ForecastHistoryService.MINIMUM_HISTORY_DAYS) {
+            if (data.historicalDemand().isEmpty()
+                    || data.historicalDemand().stream()
+                    .noneMatch(point -> point.units() > 0)) {
                 return builder
                         .status(DemandForecast.ForecastStatus.INSUFFICIENT_DATA)
-                        .statusMessage("Only "
-                                + data.historyCoverageDays()
-                                + " days of movement history are available; "
-                                + ForecastHistoryService.MINIMUM_HISTORY_DAYS
-                                + " are required.")
+                        .statusMessage("No positive outbound stock movements "
+                                + "are available; no reliable forecast can be "
+                                + "generated.")
                         .build();
             }
 
+            GroqAiService.ForecastResult result;
+            String statusMessage = null;
+            if (data.historyCoverageDays()
+                    < ForecastHistoryService.MINIMUM_HISTORY_DAYS) {
+                result = statisticalForecastService.forecastDemand(
+                        data.historicalDemand(), data.asOfDate().plusDays(1));
+                statusMessage = preliminaryMessage(
+                        data.historyCoverageDays(), null);
+            } else {
+                try {
+                    result = groqAiService.forecastDemand(
+                            data.productId(),
+                            data.productName(),
+                            data.category(),
+                            data.currentStock(),
+                            data.historicalDemand(),
+                            data.asOfDate().plusDays(1));
+                } catch (ForecastGenerationException exception) {
+                    LOGGER.warn(
+                            "Groq forecast failed for product {} in warehouse {}; "
+                                    + "using statistical fallback.",
+                            data.productId(), data.warehouseId(), exception);
+                    result = statisticalForecastService.forecastDemand(
+                            data.historicalDemand(),
+                            data.asOfDate().plusDays(1));
+                    statusMessage = preliminaryMessage(
+                            data.historyCoverageDays(), exception.getMessage());
+                }
+            }
+
+            int suggestedReorderQuantity =
+                    result.modelName().startsWith("Weighted moving average")
+                            ? Math.max(0, result.forecastNextMonth()
+                                    - data.currentStock())
+                            : result.suggestedReorderQuantity();
             try {
-                GroqAiService.ForecastResult result =
-                        groqAiService.forecastDemand(
-                                data.productId(),
-                                data.productName(),
-                                data.category(),
-                                data.currentStock(),
-                                data.historicalDemand(),
-                                data.asOfDate().plusDays(1));
                 return builder
                         .status(DemandForecast.ForecastStatus.SUCCESS)
+                        .statusMessage(statusMessage)
                         .forecastNextDay(result.forecastNextDay())
                         .forecastNextWeek(result.forecastNextWeek())
                         .forecastNextMonth(result.forecastNextMonth())
                         .confidenceScore(result.confidenceScore())
                         .anomalyDetected(result.anomalyDetected())
                         .recommendation(result.recommendation())
-                        .suggestedReorderQuantity(
-                                result.suggestedReorderQuantity())
+                        .suggestedReorderQuantity(suggestedReorderQuantity)
                         .dailyPredictionsJson(
                                 writeJson(result.dailyPredictions()))
                         .modelName(result.modelName())
                         .build();
-            } catch (ForecastGenerationException exception) {
-                return builder
-                        .status(DemandForecast.ForecastStatus.FAILED)
-                        .statusMessage(exception.getMessage())
-                        .build();
+            } catch (ArithmeticException exception) {
+                throw new ForecastGenerationException(
+                        "Forecast totals exceed supported limits.", exception);
             }
         };
     }
@@ -234,7 +266,7 @@ public class DemandForecastJobConfig {
         Map<AllocationKey, LocalDate> result = new HashMap<>();
         for (Object[] row :
                 movementRepository
-                        .getMovementCoverageStartByProductAndWarehouse()) {
+                        .getOutboundCoverageStartByProductAndWarehouse()) {
             result.put(new AllocationKey(
                             ((Number) row[0]).longValue(),
                             ((Number) row[1]).longValue()),
@@ -261,6 +293,14 @@ public class DemandForecastJobConfig {
             throw new IllegalStateException(
                     "Could not serialize forecast data.", exception);
         }
+    }
+
+    private String preliminaryMessage(int historyDays, String fallbackReason) {
+        String message = "Preliminary statistical forecast based on "
+                + historyDays + " days of outbound-demand history.";
+        return fallbackReason == null
+                ? message
+                : message + " Groq was unavailable: " + fallbackReason;
     }
 
     private record AllocationKey(Long productId, Long warehouseId) {

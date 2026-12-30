@@ -12,7 +12,7 @@ spring:
   data:
     redis:
       ssl:
-        enabled: false
+        enabled: ${REDIS_SSL_ENABLED:false}
 
 server:
   forward-headers-strategy: framework

@@ -35,6 +35,9 @@ build/
 # Environment / secrets
 .env
 
+# Copilot agent configuration
+.agents/
+
 # Logs
 *.log
 
